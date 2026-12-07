@@ -1,39 +1,38 @@
 # Web3 Vacancy Parser for Telegram
 
-English-language Telegram bot that sends Web3 vacancies for Community Managers, Moderators, Ambassadors, and Designers.
+A Telegram bot that collects remote Web3 jobs for community managers, moderators, ambassadors and designers from 20 crypto job boards and sends them to the chat. It has no server: the bot, its database and its code all live on Telegram's own serverless platform.
 
 ## What it does
 
-- Scans Web3-native job boards and ecosystem/portfolio job boards.
-- Rotates source batches for fast searches instead of waiting on every source.
-- De-duplicates vacancies per recipient.
-- Shows company, role category, location, and source link.
-- Limits bot access to the first two Telegram chats that send `/start` after access control is enabled.
-- Sends a daily digest at 10:00 Europe/Moscow through GitHub Actions.
+- Reads 20 Web3-only sources: Cryptocurrency Jobs, Web3Vacancy, ChainJobs, a Telegram jobs channel and the job boards of Solana, BNB Chain, Avalanche, Sui, Monad, Coinbase and VC portfolios (Dragonfly, Multicoin, Electric Capital, Variant and others).
+- Keeps a vacancy only when the title matches one of four roles (English and Russian keywords) and the location is remote, worldwide or in Africa.
+- Searches 4 sources per `/now` request and rotates through the list, so an answer comes in seconds instead of waiting on every board.
+- Sends up to 5 new vacancies per batch and remembers what each chat has already seen.
+- Sends a daily digest at 10:00 Moscow time, started by GitHub Actions.
+- Lets only the first two chats that send `/start` use it.
 
-## Commands
+Commands: `/start`, `/now` (next batch of sources), `/sources`, `/id`.
 
-- `/start` — activate one of the two allowed chat slots.
-- `/now` — search the next source batch immediately.
-- `/sources` — show configured sources.
-- `/id` — show your Telegram chat ID.
+## How it works
 
-## Stack
+```
+GitHub Actions cron 07:00 UTC ──▶ tgcloud run ──▶ Telegram Serverless (V8 isolate)
+Telegram user ── /now ─────────────────────────────▶ handlers/message.js
+                                                       ├─ lib/vacancies.js  fetch RSS / JSON / Getro boards / t.me page, filter
+                                                       ├─ schema.js         seen vacancies, allowed chats
+                                                       └─ Bot API           send cards with company, role, location, link
+```
 
-- [Telegram Serverless](https://core.telegram.org/bots/serverless) for the bot, webhook, code, and database.
-- GitHub Actions only as the cloud scheduler. The bot does not require a running PC.
+About 300 lines of JavaScript, no runtime dependencies.
 
-## Set up the daily digest
+## Run it
 
-1. In BotFather, open your bot → **Serverless** → **CLI Access** → create/copy an access token.
-2. In the GitHub repository: **Settings → Secrets and variables → Actions → New repository secret**.
-3. Set the secret name to `TGCLOUD_TOKEN` and paste the CLI token as its value.
-4. Open **Actions → Daily Web3 vacancy digest → Run workflow** once to test it.
+1. Create a bot in BotFather, open it → Serverless → CLI Access, and copy the CLI token.
+2. `npm ci`, then `npx tgcloud login`, `npx tgcloud push` and `npx tgcloud migrate`.
+3. For the daily digest, add the CLI token as the repository secret `TGCLOUD_TOKEN` and run Actions → "Daily Web3 vacancy digest" once to test.
 
-The workflow runs at `07:00 UTC`, which is `10:00 Europe/Moscow` (UTC+3). GitHub may delay scheduled workflows by a few minutes during platform load.
+Never commit the bot token or the CLI token; `.tgcloud/` and `.env*` are ignored.
 
-## Security
+## Status
 
-- Never commit the BotFather bot token or the Serverless CLI token.
-- `.tgcloud/`, `.env*`, logs, and `node_modules/` are ignored.
-- The bot access limit is stored in Telegram Serverless database, not in the public repository.
+Built in September 2026. GitHub turned the daily schedule off after 60 days without commits; it comes back when the workflow is re-enabled in the Actions tab.
