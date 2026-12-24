@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  // The only schedule of the bot: 10:00 Moscow time (UTC+3). Cron here is always UTC.
+  "schedules": {
+    "daily-digest": { "task": "startDigest", "cron": "0 7 * * *" }
+  }
+}

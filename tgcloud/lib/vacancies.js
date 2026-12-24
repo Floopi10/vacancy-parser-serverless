@@ -31,7 +31,7 @@ const SOURCES = [
   ['Sui Ecosystem Jobs', 'https://jobs.sui.io/jobs', 'getro'],
   ['Panga Capital Web3 Jobs', 'https://careers.pangacapital.com/jobs', 'getro'],
 ];
-const BATCH_SIZE = 4;
+export const BATCH_SIZE = 4;
 
 function value(input) { return String(input ?? '').trim(); }
 function stripHtml(input) {
@@ -51,9 +51,12 @@ function rssTag(item, tag) {
   const match = item.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'i'));
   return match ? stripHtml(match[1]) : '';
 }
+function httpError(source, response) {
+  return Object.assign(new Error(`${source}: ${response.status} ${response.statusText}`), { status: response.status });
+}
 async function getText(url, source) {
   const response = await fetch(url, { headers: { 'User-Agent': 'TelegramVacancyParser/1.0' } });
-  if (!response.ok) throw new Error(`${source}: ${response.status} ${response.statusText}`);
+  if (!response.ok) throw httpError(source, response);
   return response.text();
 }
 async function rss([source, url], companyFromTitle = false) {
@@ -87,7 +90,7 @@ async function telegramChannel([source, url]) {
 }
 async function jsonFeed([source, url], mapper) {
   const response = await fetch(url, { headers: { 'User-Agent': 'TelegramVacancyParser/1.0' } });
-  if (!response.ok) throw new Error(`${source}: ${response.status} ${response.statusText}`);
+  if (!response.ok) throw httpError(source, response);
   return mapper(await response.json(), source, url);
 }
 function chainJobs(data, source, url) {
@@ -134,12 +137,7 @@ function sourceTask(source) {
   if (source[2] === 'blockchainjobs') return jsonFeed(source, blockchainJobs);
   return getro(source);
 }
-async function withinTimeout(task) {
-  // The Telegram Serverless isolate exposes neither setTimeout nor clearTimeout.
-  // Requests in one batch still run concurrently through Promise.allSettled.
-  return task;
-}
-function nextBatch(offset) {
+export function nextBatch(offset) {
   const start = Math.max(0, Number(offset) || 0) % SOURCES.length;
   return Array.from({ length: Math.min(BATCH_SIZE, SOURCES.length) }, (_, index) => SOURCES[(start + index) % SOURCES.length]);
 }
@@ -154,16 +152,13 @@ export function rolesFor(vacancy) {
 export function locationIsAllowed(vacancy) { const location = value(vacancy.location).toLowerCase(); return LOCATION_PATTERNS.some((phrase) => location.includes(phrase)); }export function sourceNames() { return SOURCES.map(([name]) => name).join(', '); }
 export function sourceCount() { return SOURCES.length; }
 
-export async function searchVacancies(sourceOffset = 0) {
-  const scannedSources = nextBatch(sourceOffset);
-  const results = await Promise.allSettled(scannedSources.map((source) => withinTimeout(sourceTask(source))));
-  const errors = [];
+export function nextOffset(offset) { return (Number(offset) + BATCH_SIZE) % SOURCES.length; }
+
+/** Reads one source and keeps the vacancies that fit by role and location. */
+export async function scan(source) {
   const byUrl = new Map();
-  for (const result of results) {
-    if (result.status === 'rejected') { errors.push(String(result.reason?.message ?? result.reason)); continue; }
-    for (const vacancy of result.value) {
-      if (vacancy.title && vacancy.url && rolesFor(vacancy).length && locationIsAllowed(vacancy)) byUrl.set(vacancy.url, vacancy);
-    }
+  for (const vacancy of await sourceTask(source)) {
+    if (vacancy.title && vacancy.url && rolesFor(vacancy).length && locationIsAllowed(vacancy)) byUrl.set(vacancy.url, vacancy);
   }
-  return { vacancies: [...byUrl.values()], errors, scannedSources: scannedSources.map(([name]) => name), nextOffset: (Number(sourceOffset) + BATCH_SIZE) % SOURCES.length };
+  return [...byUrl.values()];
 }
