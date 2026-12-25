@@ -3,8 +3,17 @@
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import { getTableConfig, sqliteTable } from 'drizzle-orm/sqlite-core';
-import { sql } from 'drizzle-orm';
-export { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import * as orm from 'drizzle-orm';
+const { sql } = orm;
+export const { and, inArray, isNull } = orm;
+export { sql };
+// like the platform, conditions refuse a Date
+const plain = (op) => (column, value) => {
+  if (value instanceof Date) throw new TypeError('db: unsupported value type: object');
+  return op(column, value);
+};
+export const eq = plain(orm.eq);
+export const gt = plain(orm.gt);
 export { integer, text } from 'drizzle-orm/sqlite-core';
 
 export const table = sqliteTable;

@@ -4,7 +4,7 @@
 // A task puts the next one in the queue BEFORE its own risky work, and a late "deliver" (the
 // watchdog) closes a run whose chain broke.
 import { api, db, tasks } from 'sdk';
-import { and, eq, gt, inArray, isNull } from 'sdk/db';
+import { and, eq, inArray, isNull, sql } from 'sdk/db';
 import { allowedUsers, deliveries, runs, runSources, subscriptions } from '../schema.js';
 import { BATCH_SIZE, nextBatch, nextOffset, rolesFor, scan } from './vacancies.js';
 
@@ -42,8 +42,9 @@ export async function admit(chatId) {
 /** Starts a search. "started", "busy" (another is going on) or "duplicate" (this run already exists). */
 export async function startRun(chatId, runId) {
   if (await getRun(runId)) return 'duplicate';
-  const recent = new Date(Date.now() - BUSY_S * 1000);
-  const active = await db.select().from(runs).where(and(eq(runs.chatId, chatId), isNull(runs.finishedAt), gt(runs.startedAt, recent))).get();
+  // conditions take plain values only: a Date is refused by the platform's db, so unix seconds
+  const recent = Math.floor(Date.now() / 1000) - BUSY_S;
+  const active = await db.select().from(runs).where(and(eq(runs.chatId, chatId), isNull(runs.finishedAt), sql`${runs.startedAt} > ${recent}`)).get();
   if (active) return 'busy';
 
   await db.insert(subscriptions).values({ chatId }).onConflictDoNothing({ target: subscriptions.chatId }).run();
