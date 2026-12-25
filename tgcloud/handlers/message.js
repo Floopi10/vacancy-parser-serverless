@@ -20,7 +20,7 @@ export default async function (message) {
       await tell(chatId, 'Access is restricted to the two approved users.');
       return;
     }
-    await tell(chatId, `<b>Web3 Vacancy Parser is enabled.</b>\nRoles: Community Manager, Moderator, Ambassador, Designer.\n\nCommands:\n/now — scan the next fast batch of Web3 sources\n/sources — view all ${sourceCount()} sources\n\nLocation, including worldwide, remote, Nigeria, and Africa, is shown on every vacancy.`);
+    await tell(chatId, `<b>Web3 Vacancy Parser is enabled.</b>\nRoles: Community Manager, Moderator, Ambassador, Designer.\n\nCommands:\n/now — search all Web3 sources\n/sources — view all ${sourceCount()} sources\n\nLocation, including worldwide, remote, Nigeria, and Africa, is shown on every vacancy.`);
     return;
   }
   if (!(await isAllowed(chatId))) {
@@ -28,13 +28,13 @@ export default async function (message) {
     return;
   }
   if (command === '/sources') {
-    await tell(chatId, `<b>Sources (${sourceCount()}):</b> ${escapeHtml(sourceNames())}\n\nEach /now scans the next four sources, then rotates to the next batch for speed.`);
+    await tell(chatId, `<b>Sources (${sourceCount()}):</b> ${escapeHtml(sourceNames())}\n\nEvery search reads all of them.`);
     return;
   }
   if (command === '/now') {
     // the search itself runs in background tasks: this handler has about 3 seconds
     const state = await startRun(chatId, `${chatId}:now:${message.message_id}`);
-    if (state === 'started') await tell(chatId, '🔎 Searching the next batch of Web3 vacancies… Results come in a minute or two.');
+    if (state === 'started') await tell(chatId, '🔎 Searching all Web3 sources… Results come in a few minutes.');
     if (state === 'busy') await tell(chatId, 'A search is already running, its results are on the way.');
     return;
   }

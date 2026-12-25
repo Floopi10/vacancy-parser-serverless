@@ -6,12 +6,12 @@ A Telegram bot that collects remote Web3 jobs for community managers, moderators
 
 - Reads 20 Web3-only sources: Cryptocurrency Jobs, Web3Vacancy, ChainJobs, a Telegram jobs channel and the job boards of Solana, BNB Chain, Avalanche, Sui, Monad, Coinbase and VC portfolios (Dragonfly, Multicoin, Electric Capital, Variant and others).
 - Keeps a vacancy only when the title matches one of four roles (English and Russian keywords) and the location is remote, worldwide or in Africa.
-- Searches 4 sources per `/now` request and rotates through the list, so an answer comes in seconds instead of waiting on every board.
+- Every search reads all 20 sources and sends up to 5 new vacancies; the rest come with the next search.
 - Sends up to 5 new vacancies per batch and remembers what each chat has already seen.
 - Sends a daily digest at 10:00 Moscow time, started by the platform's own schedule.
 - Lets only the first two chats that send `/start` use it.
 
-Commands: `/start`, `/now` (next batch of sources), `/sources`, `/id`.
+Commands: `/start`, `/now` (search now), `/sources`, `/id`.
 
 ## How it works
 
@@ -19,7 +19,7 @@ Commands: `/start`, `/now` (next batch of sources), `/sources`, `/id`.
 cron 07:00 UTC (tgcloud.jsonc) ─▶ tasks/startDigest ─┐
 Telegram user ── /now ─▶ handlers/message ───────────┤
                                                      ▼
-             tasks/scanSource × 4   one source each: fetch, filter, store new vacancies
+             tasks/scanSource × 20  one source each: fetch, filter, store new vacancies
                                                      ▼
              tasks/deliver × n      one message each, then the summary
 ```

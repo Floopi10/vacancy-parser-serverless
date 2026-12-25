@@ -9,7 +9,7 @@ const ROLE_PATTERNS = {
 const LOCATION_PATTERNS = ['remote', 'worldwide', 'global', 'anywhere', 'work from home', 'africa', 'nigeria', 'kenya', 'ghana', 'south africa', 'egypt', 'morocco', 'tunisia', 'algeria', 'ethiopia', 'uganda', 'rwanda', 'tanzania', 'senegal', 'cameroon', 'ivory coast', 'côte d’ivoire'];
 
 // Every entry is a verified Web3-native board. No generic job boards are used.
-const SOURCES = [
+export const SOURCES = [
   ['Cryptocurrency Jobs', 'https://cryptocurrencyjobs.co/index.xml', 'rss'],
   ['Web3Vacancy', 'https://web3vacancy.com/feeds/jobs.xml', 'web3vacancy'],
   ['Web3 Jobs by Crypto Vazima', 'https://t.me/s/web3_jobs_crypto_vazima', 'telegram'],
@@ -31,7 +31,6 @@ const SOURCES = [
   ['Sui Ecosystem Jobs', 'https://jobs.sui.io/jobs', 'getro'],
   ['Panga Capital Web3 Jobs', 'https://careers.pangacapital.com/jobs', 'getro'],
 ];
-export const BATCH_SIZE = 4;
 
 function value(input) { return String(input ?? '').trim(); }
 function stripHtml(input) {
@@ -137,10 +136,6 @@ function sourceTask(source) {
   if (source[2] === 'blockchainjobs') return jsonFeed(source, blockchainJobs);
   return getro(source);
 }
-export function nextBatch(offset) {
-  const start = Math.max(0, Number(offset) || 0) % SOURCES.length;
-  return Array.from({ length: Math.min(BATCH_SIZE, SOURCES.length) }, (_, index) => SOURCES[(start + index) % SOURCES.length]);
-}
 
 export function rolesFor(vacancy) {
   // Only the advertised job title determines role fit. Descriptions frequently
@@ -149,10 +144,9 @@ export function rolesFor(vacancy) {
   const title = value(vacancy.title).toLowerCase();
   return Object.entries(ROLE_PATTERNS).filter(([, phrases]) => phrases.some((phrase) => title.includes(phrase))).map(([role]) => role);
 }
-export function locationIsAllowed(vacancy) { const location = value(vacancy.location).toLowerCase(); return LOCATION_PATTERNS.some((phrase) => location.includes(phrase)); }export function sourceNames() { return SOURCES.map(([name]) => name).join(', '); }
+export function locationIsAllowed(vacancy) { const location = value(vacancy.location).toLowerCase(); return LOCATION_PATTERNS.some((phrase) => location.includes(phrase)); }
+export function sourceNames() { return SOURCES.map(([name]) => name).join(', '); }
 export function sourceCount() { return SOURCES.length; }
-
-export function nextOffset(offset) { return (Number(offset) + BATCH_SIZE) % SOURCES.length; }
 
 /** Reads one source and keeps the vacancies that fit by role and location. */
 export async function scan(source) {

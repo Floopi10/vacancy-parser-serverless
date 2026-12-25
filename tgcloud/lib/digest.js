@@ -6,13 +6,13 @@
 import { api, db, tasks } from 'sdk';
 import { and, eq, inArray, isNull, sql } from 'sdk/db';
 import { allowedUsers, deliveries, runs, runSources, subscriptions } from '../schema.js';
-import { BATCH_SIZE, nextBatch, nextOffset, rolesFor, scan } from './vacancies.js';
+import { SOURCES, rolesFor, scan } from './vacancies.js';
 
 const MAX_RESULTS = 5;
 const MAX_USERS = 2;
-const SCAN_WAIT_S = 90;     // after this, a source with no result counts as unavailable
-const WATCHDOG_S = 150;
-const BUSY_S = 300;         // one search per chat at a time
+const SCAN_WAIT_S = 240;    // after this, a source with no result counts as unavailable
+const WATCHDOG_S = 300;
+const BUSY_S = 600;         // one search per chat at a time
 const GIVE_UP_S = 3600;     // stop trying to deliver a run this old
 const MAX_DELAY_S = 86000;  // a task can wait 24 hours at most
 
@@ -48,15 +48,13 @@ export async function startRun(chatId, runId) {
   if (active) return 'busy';
 
   await db.insert(subscriptions).values({ chatId }).onConflictDoNothing({ target: subscriptions.chatId }).run();
-  const { sourceOffset } = await db.select().from(subscriptions).where(eq(subscriptions.chatId, chatId)).get();
-  const created = await db.insert(runs).values({ id: runId, chatId, sourceOffset, startedAt: new Date() })
+  const created = await db.insert(runs).values({ id: runId, chatId, startedAt: new Date() })
     .onConflictDoNothing({ target: runs.id }).run();
   if (!created.rowsAffected) return 'duplicate';
 
   await tasks.enqueue('deliver', { runId }, { delay: WATCHDOG_S });
   // left behind by a run that never ended: they may be found and sent again
   await db.delete(deliveries).where(and(eq(deliveries.chatId, chatId), eq(deliveries.status, 'queued'))).run();
-  await db.update(subscriptions).set({ sourceOffset: nextOffset(sourceOffset), updatedAt: new Date() }).where(eq(subscriptions.chatId, chatId)).run();
   await tasks.enqueue('scanSource', { runId, index: 0 });
   return 'started';
 }
@@ -81,12 +79,12 @@ export async function scanOne({ runId, index, attempt = 0 }) {
   const run = await getRun(runId);
   if (!run || run.finishedAt) return;
   if (attempt === 0) {
-    if (index + 1 < BATCH_SIZE) await tasks.enqueue('scanSource', { runId, index: index + 1 });
+    if (index + 1 < SOURCES.length) await tasks.enqueue('scanSource', { runId, index: index + 1 });
     else await tasks.enqueue('deliver', { runId });
   }
   let found;
   try {
-    found = await scan(nextBatch(run.sourceOffset)[index]);
+    found = await scan(SOURCES[index]);
   } catch (error) {
     const message = String(error?.message ?? error).slice(0, 200);
     // a 4xx answer stays the same a moment later; a network error or a 5xx gets one more try
@@ -117,7 +115,7 @@ export async function deliverOne({ runId }) {
   if (!run || run.finishedAt) return;
   const age = ageOf(run);
   const scanned = await db.$count(runSources, eq(runSources.runId, runId));
-  if (scanned < BATCH_SIZE && age < SCAN_WAIT_S) {
+  if (scanned < SOURCES.length && age < SCAN_WAIT_S) {
     await tasks.enqueue('deliver', { runId }, { delay: 10 });
     return;
   }
@@ -168,10 +166,10 @@ async function finish(run) {
   const sent = await db.$count(deliveries, inRun(run.id, 'sent'));
   const failed = await db.$count(deliveries, inRun(run.id, 'failed'));
   const unknown = await db.$count(deliveries, inRun(run.id, 'sending'));
-  const read = await db.$count(runSources, and(eq(runSources.runId, run.id), eq(runSources.ok, 1)));
-  const names = nextBatch(run.sourceOffset).map(([name]) => name).join(', ');
-  const lines = [sent ? `Daily digest: sent ${sent} new vacancy matches.` : 'Daily digest: no new matching vacancies in this batch.'];
-  lines.push(`Scanned: ${escapeHtml(names)}.${read < BATCH_SIZE ? ` Sources unavailable: ${BATCH_SIZE - read}.` : ''}`);
+  const read = new Set((await db.select().from(runSources).where(and(eq(runSources.runId, run.id), eq(runSources.ok, 1))).all()).map((row) => row.id));
+  const missed = SOURCES.filter((_, index) => !read.has(`${run.id}:${index}`)).map(([name]) => name);
+  const lines = [sent ? `Daily digest: sent ${sent} new vacancy matches.` : 'Daily digest: no new matching vacancies.'];
+  lines.push(`Scanned ${SOURCES.length - missed.length} of ${SOURCES.length} sources.${missed.length ? ` Unavailable: ${escapeHtml(missed.join(', '))}.` : ''}`);
   if (failed + unknown) lines.push(`Not delivered or not confirmed: ${failed + unknown}.`);
   try {
     await tell(run.chatId, lines.join('\n'));

@@ -14,7 +14,7 @@ const RealDate = Date;
 globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [world.now])); } static now() { return world.now; } };
 
 const item = (n) => `<item><title>Community Manager at Firm${n}</title><link>https://jobs.test/${n}</link><location>Remote</location></item>`;
-const feed = (...numbers) => ({ ok: true, status: 200, text: async () => numbers.map(item).join('') });
+const feed = (...numbers) => ({ ok: true, status: 200, text: async () => numbers.map(item).join(''), json: async () => ({}) });
 const refused = (status) => ({ ok: false, status, statusText: 'x' });
 const isFeed = (url) => url.includes('cryptocurrencyjobs');
 const vacancies = () => world.messages.filter((m) => m.text.includes('Open vacancy')).map((m) => m.text.match(/jobs\.test\/(\d+)/)[1]);
@@ -53,7 +53,18 @@ test('sends every new vacancy once, then one summary', async () => {
   assert.deepEqual(vacancies().sort(), ['1', '2']);
   assert.equal(summaries().length, 1);
   assert.match(summaries()[0].text, /sent 2 new/);
-  assert.doesNotMatch(summaries()[0].text, /unavailable/);
+  assert.match(summaries()[0].text, /Scanned 20 of 20 sources\.$/);
+});
+
+test('every search reads all the sources', async () => {
+  const read = new Set();
+  world.fetch = async (url) => { read.add(url); return feed(); };
+  await digest();
+  assert.equal(read.size, 20);
+  read.clear();
+  world.now += 86400_000;
+  await digest();
+  assert.equal(read.size, 20);
 });
 
 test('a second start on the same day does nothing', async () => {
@@ -67,7 +78,7 @@ test('a vacancy seen before, also by the old version, is not sent again', async 
   await db.insert(schema.deliveries).values({ id: `${CHAT}:https://jobs.test/1`, chatId: CHAT, url: 'https://jobs.test/1' }).run();
   await digest();
   assert.deepEqual(vacancies(), ['2']);
-  for (let day = 1; day <= 5; day += 1) {  // the same sources come round again on day 5
+  for (let day = 1; day <= 5; day += 1) {
     world.now += 86400_000;
     await digest();
   }
@@ -76,7 +87,7 @@ test('a vacancy seen before, also by the old version, is not sent again', async 
 });
 
 test('at most five a run; the rest can come later', async () => {
-  world.fetch = async (url) => (isFeed(url) ? feed(1, 2, 3, 4) : url.includes('t.me') || url.includes('solana') ? feed() : { ok: true, text: async () =>
+  world.fetch = async (url) => (isFeed(url) ? feed(1, 2, 3, 4) : url.includes('t.me') || url.includes('solana') ? feed() : { ok: true, json: async () => ({}), text: async () =>
     [5, 6, 7, 8].map((n) => `<job><title>Moderator</title><url>https://jobs.test/${n}</url><location>Remote</location></job>`).join('') });
   await digest();
   assert.equal(vacancies().length, 5);
@@ -87,7 +98,7 @@ test('a source that hangs is cut off, the others still arrive', async () => {
   world.fetch = async (url) => (isFeed(url) ? feed(1) : url.includes('web3vacancy') ? hang() : feed());
   await digest();
   assert.deepEqual(vacancies(), ['1']);
-  assert.match(summaries()[0].text, /unavailable: 1\./);
+  assert.match(summaries()[0].text, /Scanned 19 of 20 sources\. Unavailable: Web3Vacancy\./);
 });
 
 test('a 5xx is tried once more, a 4xx is not', async () => {
@@ -100,7 +111,7 @@ test('a 5xx is tried once more, a 4xx is not', async () => {
   await digest();
   assert.deepEqual(vacancies(), ['1']);
   assert.equal(Object.entries(calls).find(([u]) => u.includes('web3vacancy'))[1], 1);
-  assert.match(summaries()[0].text, /unavailable: 1\./);
+  assert.match(summaries()[0].text, /Scanned 19 of 20 sources\. Unavailable: Web3Vacancy\./);
 });
 
 test('flood control: waits as long as asked and loses or repeats nothing', async () => {
