@@ -20,25 +20,24 @@ in this project.
 
 | Path            | What it is                                                        |
 |-----------------|-------------------------------------------------------------------|
-| `schema.js`     | Database schema — tables as **named exports**. One file, at root. |
-| `lib/`          | Shared modules. Subdirectories allowed (`lib/internal/util.js`).  |
-| `handlers/`     | Update handlers, **one level only**. Names match Telegram Bot API update types (`message`, `callback_query`, …). |
+| `tgcloud/schema.js` | Database schema — tables as **named exports**. One file. |
+| `tgcloud/lib/`  | Shared modules. Subdirectories allowed (`lib/internal/util.js`).  |
+| `tgcloud/handlers/` | Update handlers, **one level only**. Names match Telegram Bot API update types (`message`, `callback_query`, …). |
+| `tgcloud/tasks/` | Background tasks, **one level only**. About 3 seconds each, run at most once: keep them small, see `lib/digest.js`. |
+| `tgcloud.jsonc` | Project config: the cron schedule (UTC). |
+| `test/`         | `npm test`: the whole chain on SQLite with a stand-in SDK. Not deployed. |
 | `docs/`         | Reference docs (this project's, for you). Not deployed.           |
 | `.tgcloud/`     | CLI state (credentials, snapshot, cached layout). **Never edit or read from here** — it's gitignored machine state. |
 
-Only `.js` files in `schema.js`, `lib/`, and `handlers/` are deployed. Everything
+Only `.js` files in `tgcloud/` are deployed, plus the schedules in `tgcloud.jsonc`. Everything
 else (Markdown, config, `.tgcloud/`) is local-only.
 
 ## Module system — the rules that bite
 
-- **Import by bare module name, never a relative path or file extension.**
-  The platform resolves modules by their name in the module space, not by the
-  filesystem.
-  - ✅ `import { users } from 'schema'`
-  - ✅ `import { addItem } from 'lib/cart'`
-  - ✅ `import { db, api, fetch } from 'sdk'` / `import { eq, sql } from 'sdk/db'`
-  - ❌ `import { users } from './schema'` or `'../schema'` → **won't compile**
-  - ❌ `import x from 'lib/cart.js'` → drop the `.js`
+- **Import your own modules by relative path with `.js`**, the SDK by name:
+  - ✅ `import { users } from '../schema.js'`
+  - ✅ `import { db, api, fetch, tasks } from 'sdk'` / `import { eq, sql } from 'sdk/db'`
+  - ❌ `import { users } from '../schema'` → add the `.js`
 - **No filesystem, no npm packages** at runtime. Only `sdk` (and its submodules
   like `sdk/db`) and your own project modules exist.
 - A handler module's `export default` is what the platform invokes, with the

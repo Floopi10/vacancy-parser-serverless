@@ -1,6 +1,6 @@
 import { api } from 'sdk';
-import { admit, isAllowed, runSearchForChat } from 'lib/daily';
-import { sourceCount, sourceNames } from 'lib/vacancies';
+import { admit, escapeHtml, isAllowed, startRun } from '../lib/digest.js';
+import { sourceCount, sourceNames } from '../lib/vacancies.js';
 
 async function tell(chatId, text) {
   await api.sendMessage({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true });
@@ -32,7 +32,10 @@ export default async function (message) {
     return;
   }
   if (command === '/now') {
-    await runSearchForChat(chatId, { announce: true });
+    // the search itself runs in background tasks: this handler has about 3 seconds
+    const state = await startRun(chatId, `${chatId}:now:${message.message_id}`);
+    if (state === 'started') await tell(chatId, '🔎 Searching the next batch of Web3 vacancies… Results come in a minute or two.');
+    if (state === 'busy') await tell(chatId, 'A search is already running, its results are on the way.');
     return;
   }
   await tell(chatId, 'Use /start, /now, or /sources.');
